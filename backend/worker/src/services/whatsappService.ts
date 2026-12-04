@@ -9,19 +9,45 @@ import {sendCheckInMessageToGuestByWhatsApp, sendResponseToGuestByWhatsApp} from
 import {sendGeneralMessageToAdmin} from "./mailService";
 import {askKnowledge} from "../usecases/askKnowledge";
 import {ConversationHistoryEntry} from "../types/conversationHistoryEntry";
+import {getAllKeypadCodes} from "../handler/nukiHandler";
+import {NukiAuthEntry} from "../types/nukiAuthEntry";
 
-export const SPECIAL_GUESTS = ["felix", "jonas"];
+export const SPECIAL_GUESTS = ["felix", "jonas", "mama", "ginkel", "block"];
 
 function isSpecialGuest(guest: DbReservationEntry) {
     return guest.lastname === '' && SPECIAL_GUESTS.includes(guest.firstname.toLowerCase());
 }
 
+function codeIsAlreadyDefined(
+    allNukiCodes: NukiAuthEntry[],
+    guest: DbReservationEntry
+): boolean {
+    for (const code of allNukiCodes) {
+        const partStrings = code.name.split(",");
+        if (partStrings.length === 2) {
+            if (
+                new Date(code.allowedFromDate!).toISOString().split("T")[0] ===
+                new Date(guest.arrival).toISOString().split("T")[0] &&
+                new Date(code.allowedUntilDate!).toISOString().split("T")[0] ===
+                new Date(guest.departure).toISOString().split("T")[0] &&
+                partStrings[1].charAt(0).toLowerCase() === guest.firstname.charAt(0).toLowerCase() &&
+                partStrings[1].charAt(1).toLowerCase() === guest.lastname.charAt(0).toLowerCase()
+            ) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 export async function informAllGuestsAboutCheckIn(env: Env) {
     const guestsToInform: DbReservationEntry[] = await getAllReservationsWithinNextFiveDays(env);
+    const allNukiCodes = await getAllKeypadCodes(env);
     for (const guest of guestsToInform) {
-        if (guest.phone !== undefined && guest.phone.trim() !== "") {
+        const codeAlreadyDefined = codeIsAlreadyDefined(allNukiCodes, guest);
+        if (guest.phone !== undefined && guest.phone.trim() !== "" && !codeAlreadyDefined) {
             await sendCheckInMessageToGuestByWhatsApp(env, guest.phone!);
-        } else if (!isSpecialGuest(guest)) {
+        } else if (!isSpecialGuest(guest) && !codeAlreadyDefined) {
             await sendGeneralMessageToAdmin(
                 `Die Reservierung für den ${guest.arrival} mit dem Namen ${guest.firstname} ${guest.lastname} hat keine Telefonnummer. Bitte Telefonnummer nachpflegen!.`,
                 env

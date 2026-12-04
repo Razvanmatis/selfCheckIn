@@ -19,7 +19,7 @@ export async function sendCheckInMessageToGuestByWhatsApp(
                 to: guestPhoneNumber,
                 type: "template",
                 template: {
-                    name: "check_in",
+                    name: "check_in_new",
                     language: {
                         code: "de"
                     }
