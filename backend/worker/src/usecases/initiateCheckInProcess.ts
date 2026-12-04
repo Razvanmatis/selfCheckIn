@@ -1,10 +1,12 @@
 import {isAdminRequest, parseAndValidateCheckInLookupPayload} from "../helper/validation.js";
 import {CheckInLookupPayload} from "../types/checkInLookupPayload.js";
-import {sendErrorNotificationEmail} from "../services/mailService.js";
+import {sendErrorNotificationEmail, sendGeneralMessageToAdmin} from "../services/mailService.js";
 import {EnvBoth} from "../types/envBoth";
 import {getAllReservationsFromDb} from "../handler/dbHandler";
 import {Env} from "../types/env";
 import {checkForBookingMatchByNameOrPhone} from "../helper/validation.js";
+import {SmoobuReservationsResponse} from "../types/smoobuReservationsResponse";
+import {sendMessageToGuestBySmoobu} from "../handler/smoobuHandler";
 
 export async function initiateCheckInProcess(
   request: CheckInLookupPayload,
@@ -19,7 +21,25 @@ export async function initiateCheckInProcess(
         request.firstName + " " + request.lastName, `${request.checkInDate} - ${request.checkOutDate}`, env);
     return "validationError";
   }
-  return checkForBookingMatchByNameOrPhone(request, data) ? "OK" : "validationError";
+  const validationResult = checkForBookingMatchByNameOrPhone(request, data);
+  if (validationResult == "nameError") {
+    await handleSendNameInfoMessage(data, request, env as Env);
+    return "validationError";
+  }
+  return validationResult;
+}
+
+async function handleSendNameInfoMessage(data: SmoobuReservationsResponse, request: CheckInLookupPayload, env: Env) {
+  const booking = data.bookings.find((booking) => {
+    return (
+        booking.arrival === request.checkInDate &&
+        booking.departure === request.checkOutDate
+    );
+  });
+  const text = `Check-In Anfrage konnte nicht validiert werden. Name stimmt nicht überein. Erwartet: '${booking?.firstname}' '${booking?.lastname}', Angefragt: '${request.firstName}' '${request.lastName}' für Check-In Datum: ${request.checkInDate} und Check-Out Datum: ${request.checkOutDate}`;
+  const englishText = `Check-In request could not be validated. Name does not match. Expected: '${booking?.firstname}' '${booking?.lastname}', Requested: '${request.firstName}' '${request.lastName}' for Check-In date: ${request.checkInDate} and Check-Out date: ${request.checkOutDate}`;
+  await sendGeneralMessageToAdmin(text, env);
+  await sendMessageToGuestBySmoobu(booking?.id || 0, "Check-In Anfrage konnte nicht validiert werden", text + '___English version: ' + englishText, env);
 }
 
 type LambdaLikeEvent = {

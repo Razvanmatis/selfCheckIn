@@ -268,7 +268,7 @@ export function normalizePhone(
   return phone;
 }
 
-export function checkForBookingMatchByNameOrPhone(request: CheckInLookupPayload, data: SmoobuReservationsResponse): boolean {
+export function checkForBookingMatchByNameOrPhone(request: CheckInLookupPayload, data: SmoobuReservationsResponse): string {
   const hasName = request.firstName.trim().length && request.lastName.trim().length;
   const hasPhone = request.phone.trim().length;
   let matchingBooking;
@@ -279,12 +279,27 @@ export function checkForBookingMatchByNameOrPhone(request: CheckInLookupPayload,
 
     matchingBooking = data.bookings.find((booking) => {
       return (
-          booking.firstname.trim().toLowerCase() === normalizedFirstName &&
-          booking.lastname.trim().toLowerCase() === normalizedLastName &&
+          booking.firstname.trim().toLowerCase().includes(normalizedFirstName) &&
+          booking.lastname.trim().toLowerCase().includes(normalizedLastName) &&
           booking.arrival === request.checkInDate &&
           booking.departure === request.checkOutDate
       );
     });
+    if (matchingBooking) {
+      return "OK";
+    } else {
+      matchingBooking = data.bookings.find((booking) => {
+        return (
+            booking.arrival === request.checkInDate &&
+            booking.departure === request.checkOutDate
+        );
+      });
+      if (matchingBooking) {
+        return "nameError";
+      } else {
+        return "validationError";
+      }
+    }
   } else if (hasPhone) {
     // Search by phone number - normalize by keeping only digits
     const normalizedPhone = normalizePhone(request.phone);
@@ -297,6 +312,8 @@ export function checkForBookingMatchByNameOrPhone(request: CheckInLookupPayload,
           booking.departure === request.checkOutDate
       );
     });
+    return !!matchingBooking ? "OK" : "validationError";
+  } else {
+    return "validationError";
   }
-  return !!matchingBooking;
 }
